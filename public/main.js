@@ -1,5 +1,5 @@
 import { html, render, useEffect, useState } from './vendor/preact.js';
-import { api, attempt, bytes, Icon, Progress, Toasts, useLoad } from './lib.js';
+import { api, bytes, Icon, Progress, Toasts, useLoad } from './lib.js';
 import { Addons, Console, Files, Home, NewServer, Overview, Players, PowerButtons, Settings, STATUS, Worlds } from './pages.js';
 
 const route = () => location.hash.replace(/^#\/?/, '').split('/').filter(Boolean);
@@ -92,7 +92,7 @@ function Server({ s, tab, system, feed }) {
     <${Page} key=${s.id} s=${s} system=${system} feed=${feed} />`;
 }
 
-function Shell({ onOut }) {
+function Shell() {
   const [page, id, tab = ''] = useRoute();
   const { servers, feed, online } = useSocket(page === 's' ? id : null);
   const { data: system, error } = useLoad(() => api('GET', '/system'), [page, id]);
@@ -112,11 +112,10 @@ function Shell({ onOut }) {
   return html`<div class=${'shell' + (menu ? ' menu-open' : '')}>
     <div class="topbar"><button class="icon-btn" aria-label="Menu" aria-expanded=${menu} onClick=${() => setMenu(!menu)}><${Icon} name=${menu ? 'x' : 'menu'} /></button><img src="/logo.svg" alt="" />Blockyard</div>
     <aside class="sidebar"><a class="brand" href="#/"><img src="/logo.svg" alt="" />Blockyard</a>
-      <a class=${'nav' + (page === 'new' ? '' : ' on')} href="#/"><${Icon} name="server" />Servers</a>
-      <div class="tree"><a href="#/new" class=${page === 'new' ? 'on' : ''}><span>New server</span><${Icon} name="plus" size=${16} /></a>
-        ${servers?.map((x) => html`<a key=${x.id} href=${`#/s/${x.id}`} class=${x.id === id ? 'on' : ''}><span>${x.name}</span><i class=${`dot ${x.status}`} title=${STATUS[x.status]} /></a>`)}</div>
-      ${system && html`<div class="host"><b>This machine</b><div><span>Free memory</span><span>${bytes(system.freeMemory)}</span></div><div><span>Free disk</span><span>${bytes(system.freeDisk)}</span></div></div>`}
-      <button class="nav" style=${system ? '' : 'margin-top:auto'} onClick=${() => attempt(() => api('POST', '/logout')).then(onOut)}><${Icon} name="out" />Sign out</button></aside>
+      <a class=${'nav' + (page ? '' : ' on')} href="#/"><${Icon} name="server" />All servers</a>
+      ${servers?.map((x) => html`<a key=${x.id} href=${`#/s/${x.id}`} class=${'nav' + (x.id === id ? ' on' : '')}><i class=${`dot ${x.status}`} title=${STATUS[x.status]} /><span>${x.name}</span></a>`)}
+      <a class=${'nav' + (page === 'new' ? ' on' : '')} href="#/new"><${Icon} name="plus" />New server</a>
+      ${system && html`<div class="host"><b>This machine</b><div><span>Free memory</span><span>${bytes(system.freeMemory)}</span></div><div><span>Free disk</span><span>${bytes(system.freeDisk)}</span></div></div>`}</aside>
     <main>${!online && html`<div class="note bad" style="margin-bottom:20px"><${Icon} name="warn" />Lost the connection to Blockyard. Trying again.</div>`}${body}</main></div>`;
 }
 
@@ -124,7 +123,7 @@ function App() {
   const { data, error, reload } = useLoad(() => api('GET', '/session'), []);
   useEffect(() => { addEventListener('signed-out', reload); return () => removeEventListener('signed-out', reload); }, []);
   return html`${error ? html`<div class="gate"><div class="note bad">${error} <button class="link" onClick=${reload}>Try again</button></div></div>`
-    : data && (data.signedIn ? html`<${Shell} onOut=${reload} />` : html`<${Gate} ready=${data.ready} onDone=${reload} />`)}<${Toasts} />`;
+    : data && (data.signedIn ? html`<${Shell} />` : html`<${Gate} ready=${data.ready} onDone=${reload} />`)}<${Toasts} />`;
 }
 
 render(html`<${App} />`, document.getElementById('app'));

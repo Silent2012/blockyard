@@ -253,7 +253,24 @@ export function Files({ s }) {
     setBusy(null);
     reload();
   };
-  const open = (f) => (f.dir ? setDir(at(f.name)) : attempt(async () => setEdit({ path: at(f.name), name: f.name, ...(await api('GET', `${base}/text?path=${enc(at(f.name))}`)) })));
+  const open = (f) => (f.dir ? setDir(at(f.name)) : attempt(async () => {
+    const { text } = await api('GET', `${base}/text?path=${enc(at(f.name))}`);
+    setEdit({ path: at(f.name), name: f.name, text, saved: text });
+  }));
+  const editable = (f) => !f.dir && !f.archive && f.size <= 2 * 1024 * 1024 && !/\.(jar|dat|dat_old|mca|mcc|nbt|schem|schematic|png|jpe?g|gz|lock|db|disabled)$/i.test(f.name);
+  const dirty = edit && edit.text !== edit.saved;
+  const saveFile = () => attempt(async () => {
+    const { text } = edit;
+    await api('PUT', `${base}/text?path=${enc(edit.path)}`, { text });
+    setEdit((e) => e && { ...e, saved: text });
+    reload();
+  }, `Saved ${edit.name}${live(s) ? '. Restart the server if it does not pick up the change.' : ''}`);
+  useEffect(() => {
+    if (!dirty) return;
+    const warn = (e) => e.preventDefault();
+    addEventListener('beforeunload', warn);
+    return () => removeEventListener('beforeunload', warn);
+  }, [dirty]);
   const saveName = async (e) => {
     e.preventDefault();
     const v = name.value.trim();
@@ -262,9 +279,17 @@ export function Files({ s }) {
   };
 
   if (edit) {
-    return html`<${Card} title=${edit.name} side=${html`<div class="row"><${Button} kind="small" onClick=${() => setEdit(null)}>Close<//>
-      <${Button} kind="small primary" onClick=${() => attempt(() => api('PUT', `${base}/text?path=${enc(edit.path)}`, { text: edit.text }), `Saved ${edit.name}`).then((ok) => { if (ok) { setEdit(null); reload(); } })}>Save<//></div>`}>
-      <textarea class="code" spellcheck=${false} aria-label=${edit.name} value=${edit.text} onInput=${(e) => setEdit({ ...edit, text: e.target.value })} /><//>`;
+    const close = () => (dirty ? setAsk('close') : setEdit(null));
+    const key = (e) => {
+      if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 's') {
+        e.preventDefault();
+        if (dirty) saveFile();
+      }
+    };
+    return html`<${Card} title=${edit.name} side=${html`<div class="row">${dirty && html`<span>Not saved yet</span>`}<${Button} kind="small" onClick=${close}>Close<//>
+      <${Button} kind="small primary" disabled=${!dirty} onClick=${saveFile}>Save<//></div>`}>
+      <textarea class="code" spellcheck=${false} aria-label=${edit.name} value=${edit.text} onKeyDown=${key} onInput=${(e) => setEdit({ ...edit, text: e.target.value })} />
+      ${ask === 'close' && html`<${Confirm} title="Close without saving?" text=${`Your changes to ${edit.name} are lost.`} action="Close without saving" onYes=${() => setEdit(null)} onClose=${() => setAsk(null)} />`}<//>`;
   }
   const pickFolder = (e) => { if (e.target.files.length) send([...e.target.files]); };
   return html`<${Card} title="Files" side=${html`<div class="row"><${Button} kind="small" icon="plus" onClick=${() => setName({ value: '' })}>New folder<//>
@@ -274,10 +299,10 @@ export function Files({ s }) {
     <div style="margin:14px 0 20px">${busy ? html`<${Progress} ...${busy} />` : html`<${Drop} multiple onFiles=${send}>Drop files here to upload them to ${parts.at(-1) ?? 'the server folder'}, or click to choose<//>`}</div>
     ${error && html`<div class="note bad">${error}</div>`}
     <div class="list">${data?.map((f) => html`<div class="item" key=${f.name}><span class="thumb"><${Icon} name=${f.dir ? 'folder' : f.archive ? 'archive' : 'file'} /></span>
-      <div class="grow"><button class="fname" disabled=${!f.dir && (f.archive || /\.(jar|dat|dat_old|mca|png|gz|lock)$/.test(f.name))} onClick=${() => open(f)}>${f.name}</button><span>${f.dir ? '' : `${bytes(f.size)}, `}${when(f.at)}</span></div>
-      <div class="actions">${f.archive && html`<${Button} kind="small" disabled=${live(s)} title=${live(s) ? 'Stop the server first' : ''} onClick=${() => attempt(() => api('POST', `${base}/extract`, { path: at(f.name) }), `Unpacked ${f.name}`).then(reload)}>Unpack<//>`}
+      <div class="grow"><button class="fname" disabled=${!f.dir && !editable(f)} onClick=${() => open(f)}>${f.name}</button><span>${f.dir ? '' : `${bytes(f.size)}, `}${when(f.at)}</span></div>
+      <div class="actions">${editable(f) && html`<${Button} kind="small" icon="edit" onClick=${() => open(f)}>Edit<//>`}${f.archive && html`<${Button} kind="small" disabled=${live(s)} title=${live(s) ? 'Stop the server first' : ''} onClick=${() => attempt(() => api('POST', `${base}/extract`, { path: at(f.name) }), `Unpacked ${f.name}`).then(reload)}>Unpack<//>`}
         <a class="icon-btn" title="Download" aria-label=${`Download ${f.name}`} href=${`/api${base}/download?path=${enc(at(f.name))}`} download><${Icon} name="download" size=${16} /></a>
-        <${IconButton} icon="edit" label=${`Rename ${f.name}`} onClick=${() => setName({ from: f.name, value: f.name })} />
+        <${IconButton} icon="rename" label=${`Rename ${f.name}`} onClick=${() => setName({ from: f.name, value: f.name })} />
         <${IconButton} icon="trash" label=${`Delete ${f.name}`} onClick=${() => setAsk(f)} /></div></div>`)}</div>
     ${data && !data.length && html`<p class="soft">This folder is empty.</p>`}
     ${name && html`<${Dialog} title=${name.from ? `Rename ${name.from}` : 'New folder'} onClose=${() => setName(null)}><form class="form" onSubmit=${saveName}>

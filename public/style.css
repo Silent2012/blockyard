@@ -31,10 +31,8 @@ h3 { font-size: 15px; font-weight: 600; }
 .nav { display: flex; align-items: center; gap: 12px; padding: 10px 14px; border-radius: 9px; color: var(--soft); border: 0; background: none; width: 100%; text-align: left; }
 .nav:hover { color: var(--text); background: var(--raised); }
 .nav.on { color: var(--text); background: linear-gradient(90deg, #15151f 25%, #564a8f); box-shadow: inset -4px 0 var(--accent); }
-.tree { margin: 4px 0 4px 22px; padding-left: 10px; border-left: 2px solid var(--line); display: grid; gap: 2px; }
-.tree a { display: flex; align-items: center; gap: 10px; padding: 8px 12px; border-radius: 8px; color: var(--soft); }
-.tree a span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; flex: 1; }
-.tree a:hover, .tree a.on { color: var(--text); background: var(--raised); }
+.nav > span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.nav > .dot { margin: 0 5px; } /* lines up with the 18px icons */
 .host { margin-top: auto; padding: 14px; border-radius: 12px; background: linear-gradient(120deg, #12121b 40%, #2c2742); border: 1px solid #242233; font-size: 13px; color: var(--soft); display: grid; gap: 4px; }
 .host b { color: var(--text); font-weight: 500; }
 .host div { display: flex; justify-content: space-between; gap: 8px; }
