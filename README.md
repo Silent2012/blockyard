@@ -5,7 +5,7 @@ A Minecraft server panel for CasaOS. One app runs as many servers as you have me
 - **Server types:** Paper, Fabric, NeoForge, Forge, Purpur and Vanilla. The right Java version downloads by itself.
 - **Mods and plugins:** search Modrinth for what fits your server, install it with everything it needs, update it, turn it off, or upload your own `.jar` files.
 - **Console:** live output, commands and command history.
-- **Worlds:** import a `.zip` or `.tar.gz`, switch between worlds, back up while people play, restore. Imports and restores never overwrite a world.
+- **Worlds:** create normal, superflat, large biomes or amplified worlds, import a `.zip` or `.tar.gz`, switch between worlds, back up while people play, restore. Imports and restores never overwrite a world.
 - **Files:** upload files and folders, edit, rename, unpack, download.
 - **Players:** operators, whitelist, kicks and bans.
 

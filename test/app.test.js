@@ -235,6 +235,24 @@ test('worlds: import, never overwrite, switch, back up, restore', async () => {
   assert.deepEqual(await fsp.readdir(path.join(data, 'tmp')), []);
 });
 
+test('new worlds: superflat on a new server and on an existing one', async () => {
+  const props = async (s) => fsp.readFile(path.join(dirOf(s), 'server.properties'), 'utf8');
+  assert.equal((await call('POST', '/servers', { name: 'x', type: 'paper', version: '1.21.1', eula: true, worldType: 'cube' })).status, 400);
+  const s = await ok('POST', '/servers', { name: 'flat', type: 'paper', version: '1.21.1', memoryMb: 1024, eula: true, worldType: 'flat', seed: '42' });
+  await status(s.id, 'offline');
+  await until(async () => (await ok('GET', `/servers/${s.id}`)).installed, 'install');
+  assert.match(await props(s), /level-type=flat\nlevel-seed=42/);
+  const at = `/servers/${s.id}`;
+  assert.deepEqual((await ok('GET', `${at}/worlds`)).map((w) => [w.name, w.pending]), [['world', true]]);
+  await ok('POST', `${at}/worlds/import?name=w.zip`, await zipOf({ 'old/level.dat': level('1.21.1') }));
+  assert.equal((await call('POST', `${at}/worlds/create`, { name: 'old' })).status, 409);
+  assert.equal((await call('POST', `${at}/worlds/create`, { name: '../x' })).status, 400);
+  await ok('POST', `${at}/worlds/create`, { name: 'Build land', worldType: 'flat' });
+  assert.match(await props(s), /level-type=flat\nlevel-seed=\n/);
+  assert.deepEqual((await ok('GET', `${at}/worlds`)).map((w) => [w.name, w.active, Boolean(w.pending)]), [['Build land', true, true], ['old', false, false]]);
+  assert.equal((await call('GET', `${at}/worlds/download?name=Build%20land`)).status, 404);
+});
+
 test('files: upload, list, edit, rename, unpack, download, delete', async () => {
   const s = await make('vanilla', '1.21.1', 'files');
   const at = `/servers/${s.id}/files`;

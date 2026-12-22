@@ -407,13 +407,14 @@ export class Manager extends EventEmitter {
     const version = String(input.version);
     if (!(await p.versions()).includes(version)) throw new UserError(`${p.label} does not support Minecraft ${version}.`);
     const fields = this.check({ name: input.name ?? '', memoryMb: input.memoryMb ?? 2048 });
+    const world = worlds.newWorldProps(input);
     const inst = this.add({
       id: crypto.randomBytes(5).toString('hex'), type: input.type, version, java: null, launch: null,
       port: this.freePort(), jvmArgs: '', autoStart: true, autoRestart: true, createdAt: Date.now(), ...fields,
     });
     await fsp.mkdir(inst.dir, { recursive: true });
     await fsp.writeFile(path.join(inst.dir, 'eula.txt'), 'eula=true\n');
-    await writeProps(inst.dir, { motd: fields.name, 'server-port': inst.meta.port });
+    await writeProps(inst.dir, { motd: fields.name, 'server-port': inst.meta.port, ...world });
     await this.save();
     // The page follows progress over the socket, and a failure is shown in the console.
     inst.install(inst.meta.type, version).catch(() => {});

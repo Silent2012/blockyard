@@ -26,6 +26,15 @@ async function levelInfo(dir) {
 
 export const activeWorld = async (dir) => (await readProps(dir))['level-name'] || 'world';
 
+// These spellings work in every version: new ones still accept the old names.
+const TYPES = ['default', 'flat', 'largebiomes', 'amplified'];
+
+export function newWorldProps({ worldType = 'default', seed = '' }) {
+  if (!TYPES.includes(worldType)) throw new UserError('Choose one of the listed world types.');
+  // Clear any custom layers, so superflat always means the classic one.
+  return { 'level-type': worldType, 'level-seed': String(seed).trim().slice(0, 200), 'generator-settings': '{}' };
+}
+
 async function worldFolders(dir) {
   const out = [];
   for (const e of await fsp.readdir(dir, { withFileTypes: true })) {
@@ -51,6 +60,7 @@ export async function listWorlds(dir) {
     const st = await fsp.stat(path.join(dir, name, 'level.dat'));
     out.push({ name, active: name === active, size, lastPlayed: st.mtimeMs, ...(await levelInfo(path.join(dir, name))) });
   }
+  if (!names.includes(active)) out.push({ name: active, active: true, pending: true, size: 0, lastPlayed: null, version: null, title: null });
   return out.sort((a, b) => b.active - a.active || a.name.localeCompare(b.name));
 }
 
@@ -62,6 +72,20 @@ async function findLevels(root, depth = 0) {
     if (e.isDirectory() && e.name !== '__MACOSX') out.push(...(await findLevels(path.join(root, e.name), depth + 1)));
   }
   return out;
+}
+
+async function taken(dir, name) {
+  for (const n of [name, ...SIDE.map((s) => name + s)]) if (await exists(path.join(dir, n))) return true;
+  return false;
+}
+
+/** Point the server at a world that does not exist yet. Minecraft makes it on the next start. */
+export async function createWorld(dir, { name, ...options }) {
+  const clean = String(name ?? '').trim();
+  if (!clean || safeName(clean, '') !== clean) throw new UserError('Give the world a name without slashes or special characters.');
+  if (await taken(dir, clean)) throw new UserError('A world or folder with that name is already there.', 409);
+  await writeProps(dir, { ...newWorldProps(options), 'level-name': clean });
+  return { name: clean };
 }
 
 /** Unpack an uploaded world next to the existing ones. Never overwrites a world. */
@@ -82,8 +106,7 @@ export async function importWorld(dir, tmpRoot, archive, originalName) {
     }
     const base = safeName(src === work ? originalName.replace(/\.(zip|tar|tar\.gz|tgz)$/i, '') : path.basename(src), 'world');
     let name = base;
-    const taken = async (n) => (await exists(path.join(dir, n))) || (await exists(path.join(dir, `${n}_nether`))) || (await exists(path.join(dir, `${n}_the_end`)));
-    for (let i = 2; await taken(name); i++) name = `${base}-${i}`;
+    for (let i = 2; await taken(dir, name); i++) name = `${base}-${i}`;
 
     await fsp.rm(path.join(src, 'session.lock'), { force: true });
     // src can be the work folder itself, so move the side folders first.

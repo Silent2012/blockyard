@@ -28,7 +28,6 @@ const PROPS = {
   motd: 'text', difficulty: ['peaceful', 'easy', 'normal', 'hard'], gamemode: ['survival', 'creative', 'adventure', 'spectator'],
   'max-players': [1, 1000], 'view-distance': [2, 32], 'simulation-distance': [2, 32], 'spawn-protection': [0, 1000],
   'online-mode': 'bool', 'white-list': 'bool', hardcore: 'bool', 'allow-flight': 'bool', 'enable-command-block': 'bool',
-  'level-seed': 'text',
 };
 
 function checkProps(input) {
@@ -245,6 +244,10 @@ export async function createApp({ dataDir, portMin, portMax }) {
       await fsp.rm(tmp, { force: true });
     }
   });
+  onServer('POST', '/worlds/create', async (s, { req }) => {
+    const input = await body(req);
+    return s.exclusive('Setting up the new world', () => worlds.createWorld(s.dir, input), { offline: true });
+  });
   onServer('POST', '/worlds/activate', async (s, { req }) => {
     const { name } = await body(req);
     await s.exclusive('Switching worlds', () => worlds.activateWorld(s.dir, name), { offline: true });
@@ -255,7 +258,7 @@ export async function createApp({ dataDir, portMin, portMax }) {
   });
   onServer('GET', '/worlds/download', async (s, { query, res }) => {
     const name = query.get('name');
-    if (!(await worlds.listWorlds(s.dir)).some((w) => w.name === name)) throw new UserError('That world is no longer there.', 404);
+    if (!(await worlds.listWorlds(s.dir)).some((w) => w.name === name && !w.pending)) throw new UserError('That world is no longer there.', 404);
     await s.exclusive('Zipping the world', () => s.quiesced(() => {
       res.writeHead(200, { 'Content-Type': 'application/zip', 'Content-Disposition': attachment(`${name}.zip`) });
       return worlds.zipWorld(s.dir, name, res);

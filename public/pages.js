@@ -70,6 +70,27 @@ function TypePicker({ system, type, version, onChange }) {
     </label>`;
 }
 
+const WORLD_TYPES = { default: 'Normal', flat: 'Superflat', largebiomes: 'Large biomes', amplified: 'Amplified' };
+
+function WorldFields({ worldType, seed, onChange }) {
+  return html`<div class="form two"><label class="field"><span>World type</span><select value=${worldType} onChange=${(e) => onChange({ worldType: e.target.value })}>
+      ${Object.entries(WORLD_TYPES).map(([k, v]) => html`<option key=${k} value=${k}>${v}</option>`)}</select></label>
+    <label class="field"><span>Seed</span><input placeholder="Random" value=${seed} onInput=${(e) => onChange({ seed: e.target.value })} /></label></div>`;
+}
+
+function NewWorld({ s, onDone, onClose }) {
+  const [f, set] = useState({ name: '', worldType: 'default', seed: '' });
+  const submit = async (e) => {
+    e.preventDefault();
+    if (await attempt(() => api('POST', `/servers/${s.id}/worlds/create`, f), (r) => `Start the server to create ${r.name}`)) { onDone(); onClose(); }
+  };
+  return html`<${Dialog} title="New world" onClose=${onClose}><form class="form" onSubmit=${submit}>
+    <label class="field"><span>Name</span><input required autofocus maxlength="60" placeholder="flatworld" value=${f.name} onInput=${(e) => set({ ...f, name: e.target.value })} /></label>
+    <${WorldFields} ...${f} onChange=${(c) => set({ ...f, ...c })} />
+    <p class="soft">The server switches to this world. Your other worlds are kept.</p>
+    <div class="row end"><${Button} onClick=${onClose}>Cancel<//><button class="btn primary">Create world</button></div></form><//>`;
+}
+
 function MemoryField({ system, value, onInput }) {
   const max = Math.max(1024, Math.floor(system.memory / 1048576 / 512) * 512);
   return html`<label class="field"><span>Memory: ${bytes(value * 1048576)}</span>
@@ -79,7 +100,7 @@ function MemoryField({ system, value, onInput }) {
 
 export function NewServer({ system }) {
   const half = Math.floor(system.memory / 2 / 1048576 / 512) * 512;
-  const [f, set] = useState({ name: '', type: 'paper', version: '', memoryMb: Math.max(1024, Math.min(4096, half)), eula: false });
+  const [f, set] = useState({ name: '', type: 'paper', version: '', memoryMb: Math.max(1024, Math.min(4096, half)), worldType: 'default', seed: '', eula: false });
   const submit = async (e) => {
     e.preventDefault();
     let made;
@@ -89,6 +110,7 @@ export function NewServer({ system }) {
     <form class="card form" style="max-width:820px" onSubmit=${submit}>
       <label class="field"><span>Name</span><input required maxlength="60" placeholder="Survival with friends" value=${f.name} onInput=${(e) => set({ ...f, name: e.target.value })} /></label>
       <${TypePicker} system=${system} type=${f.type} version=${f.version} onChange=${(c) => set((x) => ({ ...x, ...c }))} />
+      <${WorldFields} worldType=${f.worldType} seed=${f.seed} onChange=${(c) => set({ ...f, ...c })} />
       <${MemoryField} system=${system} value=${f.memoryMb} onInput=${(memoryMb) => set({ ...f, memoryMb })} />
       <label class="check"><input type="checkbox" checked=${f.eula} onChange=${(e) => set({ ...f, eula: e.target.checked })} />
         <span>I accept the <a class="link" href="https://aka.ms/MinecraftEULA" target="_blank" rel="noreferrer">Minecraft EULA</a><small>Mojang requires this to run a server.</small></span></label>
@@ -325,6 +347,7 @@ export function Worlds({ s }) {
   const backups = useLoad(() => api('GET', `${base}/backups`), [s.id]);
   const [busy, setBusy] = useState(null);
   const [ask, setAsk] = useState(null);
+  const [making, setMaking] = useState(false);
   const on = live(s);
   const blocked = on || Boolean(s.task);
   const post = (path, body, done) => attempt(() => api('POST', base + path, body), done).then(() => { list.reload(); backups.reload(); });
@@ -338,13 +361,12 @@ export function Worlds({ s }) {
   const current = list.data?.find((w) => w.active);
   return html`<div class="stack">
     ${current && newer(current.version, s.version) && html`<div class="note"><${Icon} name="warn" /><span>${current.name} was last played in Minecraft ${current.version}, but this server runs ${s.version}. Opening it can damage the world. Change the server to ${current.version} or newer in Settings first.</span></div>`}
-    <${Card} title="Worlds">
+    <${Card} title="Worlds" side=${html`<${Button} kind="small" icon="plus" disabled=${blocked} title=${on ? 'Stop the server first' : ''} onClick=${() => setMaking(true)}>New world<//>`}>
       <div class="list">${list.data?.map((w) => html`<div class="item" key=${w.name}><span class="thumb"><${Icon} name="globe" /></span>
-        <div class="grow"><b>${w.name}</b><span>${w.version ? `Minecraft ${w.version}, ` : ''}${bytes(w.size)}, last played ${when(w.lastPlayed)}</span></div>
+        <div class="grow"><b>${w.name}</b><span>${w.pending ? 'Created when the server starts' : `${w.version ? `Minecraft ${w.version}, ` : ''}${bytes(w.size)}, last played ${when(w.lastPlayed)}`}</span></div>
         <div class="actions">${w.active ? html`<span class="badge running">In use</span>` : html`<${Button} kind="small" disabled=${blocked} title=${on ? 'Stop the server first' : ''} onClick=${() => post('/worlds/activate', { name: w.name }, `The server now uses ${w.name}`)}>Use this world<//>`}
-          <a class="icon-btn" title="Download" aria-label=${`Download ${w.name}`} href=${`/api${base}/worlds/download?name=${enc(w.name)}`} download><${Icon} name="download" size=${16} /></a>
+          ${!w.pending && html`<a class="icon-btn" title="Download" aria-label=${`Download ${w.name}`} href=${`/api${base}/worlds/download?name=${enc(w.name)}`} download><${Icon} name="download" size=${16} /></a>`}
           ${!w.active && html`<${IconButton} icon="trash" label=${`Delete ${w.name}`} disabled=${blocked} onClick=${() => setAsk({ title: `Delete ${w.name}?`, text: 'The world is deleted for good. Backups are kept.', action: 'Delete', run: () => post('/worlds/delete', { name: w.name }, `Deleted ${w.name}`) })} />`}</div></div>`)}</div>
-      ${list.data && !list.data.length && html`<p class="soft">There is no world yet. Import one, or start the server to make a new one.</p>`}
       ${list.error && html`<div class="note bad">${list.error}</div>`}
       <div style="margin-top:20px">${busy ? html`<${Progress} ...${busy} />` : html`<${Drop} accept=".zip,.tar,.gz,.tgz" disabled=${blocked} onFiles=${bring}>
         ${on ? 'Stop the server to import a world' : 'Import a world: drop a .zip or .tar.gz of its folder here. Your current world is kept.'}<//>`}</div><//>
@@ -355,6 +377,7 @@ export function Worlds({ s }) {
           <a class="icon-btn" title="Download" aria-label=${`Download ${b.file}`} href=${`/api${base}/backups/download?file=${enc(b.file)}`} download><${Icon} name="download" size=${16} /></a>
           <${IconButton} icon="trash" label=${`Delete ${b.file}`} onClick=${() => setAsk({ title: 'Delete this backup?', text: `${b.file} is deleted for good.`, action: 'Delete', run: () => post('/backups/delete', { file: b.file }, 'Deleted the backup') })} /></div></div>`)}</div>
       ${backups.data && !backups.data.length && html`<p class="soft">No backups yet. You can make one while people are playing.</p>`}<//>
+    ${making && html`<${NewWorld} s=${s} onDone=${list.reload} onClose=${() => setMaking(false)} />`}
     ${ask && html`<${Confirm} ...${ask} onYes=${ask.run} onClose=${() => setAsk(null)} />`}
   </div>`;
 }
@@ -383,7 +406,7 @@ export function Players({ s }) {
 }
 
 const GAME = [
-  ['motd', 'Message in the server list', 'text'], ['level-seed', 'Seed for new worlds', 'text'],
+  ['motd', 'Message in the server list', 'text'],
   ['gamemode', 'Game mode', ['survival', 'creative', 'adventure', 'spectator'], 'survival'], ['difficulty', 'Difficulty', ['peaceful', 'easy', 'normal', 'hard'], 'easy'],
   ['max-players', 'Most players at once', 'number', 20], ['view-distance', 'View distance in chunks', 'number', 10],
   ['simulation-distance', 'Simulation distance in chunks', 'number', 10], ['spawn-protection', 'Spawn protection in blocks', 'number', 16],
