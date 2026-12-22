@@ -15,8 +15,40 @@ services:
       - target: 8099
         published: "8099"
         protocol: tcp
-      # One port per Minecraft server.
-      - "25565-25575:25565-25575/tcp"
+      # One port per Minecraft server. Listed one by one because CasaOS misreads ranges.
+      - target: 25565
+        published: "25565"
+        protocol: tcp
+      - target: 25566
+        published: "25566"
+        protocol: tcp
+      - target: 25567
+        published: "25567"
+        protocol: tcp
+      - target: 25568
+        published: "25568"
+        protocol: tcp
+      - target: 25569
+        published: "25569"
+        protocol: tcp
+      - target: 25570
+        published: "25570"
+        protocol: tcp
+      - target: 25571
+        published: "25571"
+        protocol: tcp
+      - target: 25572
+        published: "25572"
+        protocol: tcp
+      - target: 25573
+        published: "25573"
+        protocol: tcp
+      - target: 25574
+        published: "25574"
+        protocol: tcp
+      - target: 25575
+        published: "25575"
+        protocol: tcp
     volumes:
       - type: bind
         source: /DATA/AppData/blockyard
