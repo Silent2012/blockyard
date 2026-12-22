@@ -72,14 +72,15 @@ function TypePicker({ system, type, version, onChange }) {
 
 const WORLD_TYPES = { default: 'Normal', flat: 'Superflat', largebiomes: 'Large biomes', amplified: 'Amplified' };
 
-function WorldFields({ worldType, seed, onChange }) {
+function WorldFields({ worldType, seed, structures, onChange }) {
   return html`<div class="form two"><label class="field"><span>World type</span><select value=${worldType} onChange=${(e) => onChange({ worldType: e.target.value })}>
       ${Object.entries(WORLD_TYPES).map(([k, v]) => html`<option key=${k} value=${k}>${v}</option>`)}</select></label>
-    <label class="field"><span>Seed</span><input placeholder="Random" value=${seed} onInput=${(e) => onChange({ seed: e.target.value })} /></label></div>`;
+    <label class="field"><span>Seed</span><input placeholder="Random" value=${seed} onInput=${(e) => onChange({ seed: e.target.value })} /></label></div>
+    <label class="check"><input type="checkbox" checked=${structures} onChange=${(e) => onChange({ structures: e.target.checked })} /><span>Generate structures<small>Villages, temples, mineshafts, strongholds and so on.</small></span></label>`;
 }
 
 function NewWorld({ s, onDone, onClose }) {
-  const [f, set] = useState({ name: '', worldType: 'default', seed: '' });
+  const [f, set] = useState({ name: '', worldType: 'default', seed: '', structures: true });
   const submit = async (e) => {
     e.preventDefault();
     if (await attempt(() => api('POST', `/servers/${s.id}/worlds/create`, f), (r) => `Start the server to create ${r.name}`)) { onDone(); onClose(); }
@@ -98,9 +99,38 @@ function MemoryField({ system, value, onInput }) {
     <small>This machine has ${bytes(system.memory)}. Leave some for CasaOS and your other apps.</small></label>`;
 }
 
+function Imported({ got, f, onForget }) {
+  const inside = [got.world && `the world “${got.world}”`, got.mods && plural(got.mods, 'mod'), got.plugins && plural(got.plugins, 'plugin')].filter(Boolean);
+  const label = got.type && { paper: 'Paper', purpur: 'Purpur', fabric: 'Fabric', neoforge: 'NeoForge', forge: 'Forge', vanilla: 'Vanilla' }[got.type];
+  const known = [label, got.version].filter(Boolean).join(' ');
+  return html`<div class="item"><span class="thumb"><${Icon} name="archive" /></span><div class="grow"><b>${got.file}</b>
+      <span>${known ? `This was a ${known} server` : 'The files do not say what kind of server this was'}${inside.length ? ` with ${inside.join(', ')}` : ''}.</span></div><${Button} kind="small" onClick=${onForget}>Remove<//></div>
+    ${(!got.type || !got.version) && html`<div class="note"><${Icon} name="warn" /><span>Choose the ${[!got.type && 'server type', !got.version && 'Minecraft version'].filter(Boolean).join(' and ')} this server used before. The wrong one can damage its world.</span></div>`}
+    ${got.version && f.version && f.version !== got.version && html`<div class="note"><${Icon} name="warn" /><span>${newer(got.version, f.version)
+      ? `This server used Minecraft ${got.version}. Opening its world in ${f.version}, which is older, can damage it.`
+      : `This server used Minecraft ${got.version}. Opening its world in ${f.version} upgrades it for good, so keep your own copy of the files.`}</span></div>`}
+    ${got.type && f.type !== got.type && (got.mods > 0 || got.plugins > 0) && html`<div class="note"><${Icon} name="warn" /><span>You chose a different server type, so its mods or plugins may not load.</span></div>`}`;
+}
+
 export function NewServer({ system }) {
   const half = Math.floor(system.memory / 2 / 1048576 / 512) * 512;
-  const [f, set] = useState({ name: '', type: 'paper', version: '', memoryMb: Math.max(1024, Math.min(4096, half)), worldType: 'default', seed: '', eula: false });
+  const [f, set] = useState({ name: '', type: 'paper', version: '', memoryMb: Math.max(1024, Math.min(4096, half)), worldType: 'default', seed: '', structures: true, eula: false });
+  const [got, setGot] = useState(null);
+  const [busy, setBusy] = useState(null);
+  const bring = async ([file]) => {
+    setBusy({ label: `Uploading ${file.name}`, value: 0 });
+    await attempt(async () => {
+      const g = await upload('POST', `/imports?name=${enc(file.name)}`, file, (p) => setBusy(p < 1 ? { label: `Uploading ${file.name}`, value: Math.floor(p * 100) } : { label: 'Unpacking the server files', value: null }));
+      setGot({ ...g, file: file.name });
+      set((x) => ({ ...x, importId: g.id, type: g.type ?? x.type, version: g.version ?? x.version, name: x.name || file.name.replace(/\.(zip|tar|tar\.gz|tgz)$/i, '').slice(0, 60) }));
+    });
+    setBusy(null);
+  };
+  const forget = () => {
+    attempt(() => api('DELETE', `/imports/${got.id}`));
+    setGot(null);
+    set((x) => ({ ...x, importId: undefined }));
+  };
   const submit = async (e) => {
     e.preventDefault();
     let made;
@@ -108,13 +138,15 @@ export function NewServer({ system }) {
   };
   return html`<div class="head"><a class="icon-btn" href="#/" aria-label="Back"><${Icon} name="back" /></a><h1>New server</h1></div>
     <form class="card form" onSubmit=${submit}>
+      ${busy ? html`<${Progress} ...${busy} />` : got ? html`<${Imported} got=${got} f=${f} onForget=${forget} />`
+        : html`<${Drop} accept=".zip,.tar,.gz,.tgz" onFiles=${bring}>Already have a server? Drop a .zip or .tar.gz of its folder here to bring in its world, mods and settings<//>`}
       <label class="field"><span>Name</span><input required maxlength="60" placeholder="Survival with friends" value=${f.name} onInput=${(e) => set({ ...f, name: e.target.value })} /></label>
       <${TypePicker} system=${system} type=${f.type} version=${f.version} onChange=${(c) => set((x) => ({ ...x, ...c }))} />
-      <${WorldFields} worldType=${f.worldType} seed=${f.seed} onChange=${(c) => set({ ...f, ...c })} />
+      ${!got && html`<${WorldFields} ...${f} onChange=${(c) => set({ ...f, ...c })} />`}
       <${MemoryField} system=${system} value=${f.memoryMb} onInput=${(memoryMb) => set({ ...f, memoryMb })} />
       <label class="check"><input type="checkbox" checked=${f.eula} onChange=${(e) => set({ ...f, eula: e.target.checked })} />
         <span>I accept the <a class="link" href="https://aka.ms/MinecraftEULA" target="_blank" rel="noreferrer">Minecraft EULA</a><small>Mojang requires this to run a server.</small></span></label>
-      <div><button class="btn primary" disabled=${!f.name.trim() || !f.version || !f.eula}>Create server</button></div>
+      <div><button class="btn primary" disabled=${!f.name.trim() || !f.version || !f.eula || busy}>Create server</button></div>
     </form>`;
 }
 

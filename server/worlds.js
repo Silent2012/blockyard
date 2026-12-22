@@ -29,10 +29,10 @@ export const activeWorld = async (dir) => (await readProps(dir))['level-name'] |
 // These spellings work in every version: new ones still accept the old names.
 const TYPES = ['default', 'flat', 'largebiomes', 'amplified'];
 
-export function newWorldProps({ worldType = 'default', seed = '' }) {
+export function newWorldProps({ worldType = 'default', seed = '', structures = true }) {
   if (!TYPES.includes(worldType)) throw new UserError('Choose one of the listed world types.');
   // Clear any custom layers, so superflat always means the classic one.
-  return { 'level-type': worldType, 'level-seed': String(seed).trim().slice(0, 200), 'generator-settings': '{}' };
+  return { 'level-type': worldType, 'level-seed': String(seed).trim().slice(0, 200), 'generator-settings': '{}', 'generate-structures': structures !== false };
 }
 
 async function worldFolders(dir) {

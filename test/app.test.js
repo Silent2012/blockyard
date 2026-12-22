@@ -248,9 +248,56 @@ test('new worlds: superflat on a new server and on an existing one', async () =>
   assert.equal((await call('POST', `${at}/worlds/create`, { name: 'old' })).status, 409);
   assert.equal((await call('POST', `${at}/worlds/create`, { name: '../x' })).status, 400);
   await ok('POST', `${at}/worlds/create`, { name: 'Build land', worldType: 'flat' });
+  assert.match(await props(s), /generate-structures=true/);
+  await ok('POST', `${at}/worlds/create`, { name: 'Empty land', worldType: 'flat', structures: false });
+  assert.match(await props(s), /generate-structures=false/);
+  await ok('POST', `${at}/worlds/create`, { name: 'Build land', worldType: 'flat' });
+  assert.match(await props(s), /generate-structures=true/);
   assert.match(await props(s), /level-type=flat\nlevel-seed=\n/);
   assert.deepEqual((await ok('GET', `${at}/worlds`)).map((w) => [w.name, w.active, Boolean(w.pending)]), [['Build land', true, true], ['old', false, false]]);
   assert.equal((await call('GET', `${at}/worlds/download?name=Build%20land`)).status, 404);
+});
+
+test('import a whole server: detects it, keeps its files and settings', async () => {
+  const send = async (files, name = 'my old.zip') => call('POST', `/imports?name=${encodeURIComponent(name)}`, await zipOf(files));
+  const got = await send({
+    'My Server/server.properties': 'motd=Hello\nserver-port=25999\nserver-ip=10.0.0.5\nlevel-name=land\n', 'My Server/eula.txt': 'eula=false',
+    'My Server/land/level.dat': level('1.21.1'), 'My Server/.fabric/x': '', 'My Server/mods/a.jar': 'A', 'My Server/server.jar': 'old', 'My Server/ops.json': '[{"name":"Alex"}]',
+  });
+  assert.equal(got.status, 200, JSON.stringify(got.data));
+  const { id, ...found } = got.data;
+  assert.deepEqual(found, { motd: 'Hello', type: 'fabric', version: '1.21.1', world: 'land', mods: 1, plugins: 0 });
+
+  const input = { name: 'back', type: 'fabric', version: '1.21.1', memoryMb: 1024, eula: true, importId: id };
+  assert.equal((await call('POST', '/servers', { ...input, memoryMb: 1 })).status, 400, 'a refused form keeps the upload');
+  const s = await ok('POST', '/servers', input);
+  await until(async () => (await ok('GET', `/servers/${s.id}`)).installed, 'install');
+  const props = await fsp.readFile(path.join(dirOf(s), 'server.properties'), 'utf8');
+  assert.match(props, /motd=Hello/);
+  assert.match(props, new RegExp(`server-port=${s.port}\\n`));
+  assert.match(props, /server-ip=\n/);
+  assert.doesNotMatch(props, /level-type/);
+  assert.equal(await fsp.readFile(path.join(dirOf(s), 'server.jar'), 'utf8'), 'jar:fabric');
+  assert.equal(await fsp.readFile(path.join(dirOf(s), 'eula.txt'), 'utf8'), 'eula=true\n');
+  assert.equal((await ok('GET', `/servers/${s.id}/worlds`))[0].name, 'land');
+  assert.deepEqual((await ok('GET', `/servers/${s.id}/people`)).ops, ['Alex']);
+  assert.equal((await call('POST', '/servers', input)).status, 404, 'an upload is used once');
+
+  // No folder around the files, and older or other kinds of servers.
+  const kinds = [
+    [{ 'server.properties': '', 'paper.yml': '', 'version_history.json': '{"currentVersion":"git-Paper-794 (MC: 1.16.5)"}' }, 'paper', '1.16.5'],
+    [{ 'server.properties': '', 'libraries/net/neoforged/neoforge/21.1.77/x': '' }, 'neoforge', '1.21.1'],
+    [{ 'server.properties': '', 'forge-1.12.2-14.23.5.2859.jar': '' }, 'forge', '1.12.2'],
+    [{ 'server.properties': '', 'versions/1.21.1/x': '', 'versions/1.9.4/x': '' }, 'vanilla', '1.21.1'],
+    [{ 'server.properties': '', 'mods/a.jar': '' }, null, null],
+  ];
+  for (const [files, type, version] of kinds) {
+    const { data: d } = await send(files);
+    assert.deepEqual([d.type, d.version], [type, version]);
+    await ok('DELETE', `/imports/${d.id}`);
+  }
+  assert.match((await send({ 'w/level.dat': level('1.21.1') })).data.error, /Worlds tab/);
+  assert.deepEqual(await fsp.readdir(path.join(data, 'tmp')), []);
 });
 
 test('files: upload, list, edit, rename, unpack, download, delete', async () => {

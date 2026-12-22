@@ -4,6 +4,7 @@ import crypto from 'node:crypto';
 import fsp from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
+import { Imports } from './imports.js';
 import { ensureJava } from './java.js';
 import { provider, requiredJava } from './providers.js';
 import { writeProps } from './properties.js';
@@ -340,6 +341,7 @@ export class Manager extends EventEmitter {
     this.paths = Object.fromEntries(['servers', 'backups', 'java', 'tmp'].map((n) => [n, path.join(root, n)]));
     this.file = path.join(root, 'servers.json');
     this.map = new Map();
+    this.imports = new Imports(this.paths.tmp);
     this.saving = Promise.resolve();
   }
 
@@ -408,13 +410,22 @@ export class Manager extends EventEmitter {
     if (!(await p.versions()).includes(version)) throw new UserError(`${p.label} does not support Minecraft ${version}.`);
     const fields = this.check({ name: input.name ?? '', memoryMb: input.memoryMb ?? 2048 });
     const world = worlds.newWorldProps(input);
+    if (input.importId) this.imports.check(input.importId);
     const inst = this.add({
       id: crypto.randomBytes(5).toString('hex'), type: input.type, version, java: null, launch: null,
       port: this.freePort(), jvmArgs: '', autoStart: true, autoRestart: true, createdAt: Date.now(), ...fields,
     });
-    await fsp.mkdir(inst.dir, { recursive: true });
-    await fsp.writeFile(path.join(inst.dir, 'eula.txt'), 'eula=true\n');
-    await writeProps(inst.dir, { motd: fields.name, 'server-port': inst.meta.port, ...world });
+    try {
+      if (input.importId) await this.imports.moveTo(input.importId, inst.dir);
+      else await fsp.mkdir(inst.dir, { recursive: true });
+      await fsp.writeFile(path.join(inst.dir, 'eula.txt'), 'eula=true\n');
+      // Imported servers keep their settings, but an old machine's address would stop them from starting.
+      await writeProps(inst.dir, { 'server-port': inst.meta.port, ...(input.importId ? { 'server-ip': '' } : { motd: fields.name, ...world }) });
+    } catch (e) {
+      this.map.delete(inst.meta.id);
+      await fsp.rm(inst.dir, { recursive: true, force: true });
+      throw e;
+    }
     await this.save();
     // The page follows progress over the socket, and a failure is shown in the console.
     inst.install(inst.meta.type, version).catch(() => {});

@@ -105,6 +105,17 @@ export async function createApp({ dataDir, portMin, portMax }) {
   });
   on('GET', '/api/servers', async () => manager.list());
   on('POST', '/api/servers', async ({ req }) => (await manager.create(await body(req))).view());
+  on('POST', '/api/imports', async ({ req, query }) => {
+    const name = safeName(query.get('name'), 'server.zip');
+    if (!isArchive(name)) throw new UserError('Use a .zip, .tar, .tar.gz or .tgz file.');
+    const tmp = await receive(req);
+    try {
+      return await manager.imports.add(tmp, name);
+    } finally {
+      await fsp.rm(tmp, { force: true });
+    }
+  });
+  on('DELETE', '/api/imports/:id', ({ params }) => manager.imports.drop(params.id));
 
   onServer('GET', '', async (s) => s.view());
   onServer('PATCH', '', async (s, { req }) => {
