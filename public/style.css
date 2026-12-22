@@ -36,7 +36,7 @@ h3 { font-size: 15px; font-weight: 600; }
 .host { margin-top: auto; padding: 14px; border-radius: 12px; background: linear-gradient(120deg, #12121b 40%, #2c2742); border: 1px solid #242233; font-size: 13px; color: var(--soft); display: grid; gap: 4px; }
 .host b { color: var(--text); font-weight: 500; }
 .host div { display: flex; justify-content: space-between; gap: 8px; }
-main { padding: 24px 32px 48px; min-width: 0; max-width: 1500px; }
+main { padding: 24px 32px 48px; min-width: 0; }
 .topbar { display: none; }
 .head { display: flex; align-items: center; gap: 16px; margin-bottom: 20px; flex-wrap: wrap; }
 .head p { color: var(--soft); }
@@ -84,6 +84,7 @@ input[type=range] { width: 100%; accent-color: var(--accent); }
 .card > header { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; padding-bottom: 14px; margin-bottom: 18px; border-bottom: 1px solid var(--line); }
 .card .side { color: var(--soft); font-size: 14px; }
 .stack { display: grid; gap: 22px; }
+.settings { display: grid; gap: 22px; grid-template-columns: repeat(2, minmax(0, 1fr)); align-items: start; }
 .overview { display: grid; gap: 22px; grid-template-columns: repeat(12, minmax(0, 1fr)); }
 .overview .join { grid-column: span 4; grid-row: span 2; }
 .overview .wide { grid-column: span 8; }
@@ -181,7 +182,7 @@ dialog::backdrop { background: rgb(3 2 10 / .72); }
 .gate { min-height: 100dvh; display: grid; place-items: center; padding: 20px; background: radial-gradient(90% 60% at 65% 0, #392c80, transparent 70%), var(--bg); }
 .gate form { width: min(400px, 100%); background: var(--panel); border: 1px solid #28263a; border-radius: 16px; padding: 30px; display: grid; gap: 18px; }
 .gate img { width: 52px; }
-.types { display: grid; grid-template-columns: repeat(auto-fill, minmax(200px, 1fr)); gap: 10px; border: 0; padding: 0; }
+.types { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 10px; border: 0; padding: 0; }
 .types label { border: 1px solid #2b2b39; border-radius: 10px; padding: 13px 15px; cursor: pointer; position: relative; }
 .types label:hover { background: var(--raised); }
 .types input { position: absolute; opacity: 0; min-height: 0 !important; width: 1px !important; padding: 0 !important; }
@@ -190,6 +191,7 @@ dialog::backdrop { background: rgb(3 2 10 / .72); }
 .types small { display: block; color: var(--soft); font-size: 13px; }
 
 @media (max-width: 1150px) {
+  .settings { grid-template-columns: minmax(0, 1fr); }
   .overview .join, .overview .wide { grid-column: 1 / -1; grid-row: auto; }
 }
 @media (max-width: 820px) {

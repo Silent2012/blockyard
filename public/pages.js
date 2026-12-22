@@ -107,7 +107,7 @@ export function NewServer({ system }) {
     if (await attempt(async () => { made = await api('POST', '/servers', f); })) location.hash = `#/s/${made.id}/console`;
   };
   return html`<div class="head"><a class="icon-btn" href="#/" aria-label="Back"><${Icon} name="back" /></a><h1>New server</h1></div>
-    <form class="card form" style="max-width:820px" onSubmit=${submit}>
+    <form class="card form" onSubmit=${submit}>
       <label class="field"><span>Name</span><input required maxlength="60" placeholder="Survival with friends" value=${f.name} onInput=${(e) => set({ ...f, name: e.target.value })} /></label>
       <${TypePicker} system=${system} type=${f.type} version=${f.version} onChange=${(c) => set((x) => ({ ...x, ...c }))} />
       <${WorldFields} worldType=${f.worldType} seed=${f.seed} onChange=${(c) => set({ ...f, ...c })} />
@@ -444,7 +444,7 @@ export function Settings({ s, system }) {
   const on = live(s);
   const save = () => attempt(() => api('PATCH', `/servers/${s.id}`, f), `Server settings saved${on ? '. Restart the server to apply them.' : ''}`);
   const reinstall = () => attempt(() => api('POST', `/servers/${s.id}/install`, v), `Now on ${system.types.find((t) => t.id === v.type).label} ${v.version}`);
-  return html`<div class="stack" style="max-width:920px">
+  return html`<div class="settings"><div class="stack">
     <${Card} title="Server"><div class="form"><div class="form two">
       <label class="field"><span>Name</span><input maxlength="60" value=${f.name} onInput=${(e) => set({ ...f, name: e.target.value })} /></label>
       <label class="field"><span>Port</span><input type="number" min=${system.ports.min} max=${system.ports.max} disabled=${on} value=${f.port} onInput=${(e) => set({ ...f, port: Number(e.target.value) })} />
@@ -454,11 +454,11 @@ export function Settings({ s, system }) {
       <label class="check"><input type="checkbox" checked=${f.autoRestart} onChange=${(e) => set({ ...f, autoRestart: e.target.checked })} /><span>Restart after a crash<small>Gives up after three crashes in ten minutes.</small></span></label>
       <label class="field"><span>Extra Java options</span><input spellcheck=${false} value=${f.jvmArgs} onInput=${(e) => set({ ...f, jvmArgs: e.target.value })} /><small>Leave empty unless you know you need them.</small></label>
       <div><${Button} kind="primary" onClick=${save}>Save server settings<//></div></div><//>
-    <${GameSettings} s=${s} key=${s.id} />
     <${Card} title="Type and version"><div class="form"><${TypePicker} system=${system} ...${v} onChange=${setV} />
       <p class="soft">${same ? 'Installs the newest release of this version again. Your files are kept.' : 'Your world is backed up first. Mods and plugins stay in their folders, but may need versions that match.'}</p>
       <div><${Button} disabled=${on || Boolean(s.task) || !v.version} onClick=${reinstall}>${same ? 'Reinstall' : `Change to ${v.version}`}<//>${on && html` <span class="soft">Stop the server first.</span>`}</div></div><//>
-    <${Card} title="Delete server"><p class="soft" style="margin-bottom:16px">Deletes the worlds, mods and settings of this server.</p><${Button} kind="danger" icon="trash" disabled=${on || Boolean(s.task)} onClick=${() => setAsk(true)}>Delete server<//><//>
+    <${Card} title="Delete server"><p class="soft" style="margin-bottom:16px">Deletes the worlds, mods and settings of this server.</p><${Button} kind="danger" icon="trash" disabled=${on || Boolean(s.task)} onClick=${() => setAsk(true)}>Delete server<//><//></div>
+    <${GameSettings} s=${s} key=${s.id} />
     ${ask && html`<${Dialog} title=${`Delete ${s.name}?`} onClose=${() => setAsk(false)}><p>Its worlds and files are deleted for good. Type the server's name to confirm.</p>
       <input aria-label="Server name" placeholder=${s.name} value=${typed} onInput=${(e) => setTyped(e.target.value)} />
       <label class="check"><input type="checkbox" checked=${keep} onChange=${(e) => setKeep(e.target.checked)} /><span>Keep its backups<small>They stay in the app's backups folder.</small></span></label>
