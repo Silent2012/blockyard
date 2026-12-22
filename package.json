@@ -1,0 +1,20 @@
+{
+  "name": "blockyard",
+  "version": "1.0.0",
+  "description": "Minecraft server panel for CasaOS",
+  "private": true,
+  "type": "module",
+  "engines": {
+    "node": ">=22"
+  },
+  "scripts": {
+    "start": "node server/index.js",
+    "test": "node --test test/*.test.js"
+  },
+  "dependencies": {
+    "tar": "^8.1.12",
+    "ws": "^8.23.4",
+    "yauzl": "^3.4.0",
+    "yazl": "^3.3.1"
+  }
+}

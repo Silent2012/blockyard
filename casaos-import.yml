@@ -1,0 +1,39 @@
+# For CasaOS "Install a customized app" > Import.
+name: blockyard
+services:
+  blockyard:
+    image: ghcr.io/silent2012/blockyard:latest
+    container_name: blockyard
+    restart: unless-stopped
+    # Gives the Minecraft servers time to save their worlds.
+    stop_grace_period: 2m
+    environment:
+      TZ: ${TZ:-UTC}
+      PUID: "1000"
+      PGID: "1000"
+    ports:
+      - target: 8099
+        published: "8099"
+        protocol: tcp
+      # One port per Minecraft server.
+      - "25565-25575:25565-25575/tcp"
+    volumes:
+      - type: bind
+        source: /DATA/AppData/blockyard
+        target: /data
+x-casaos:
+  architectures: [amd64, arm64]
+  main: blockyard
+  category: Games
+  author: self
+  developer: self
+  icon: https://raw.githubusercontent.com/Silent2012/blockyard/main/public/logo.svg
+  title:
+    en_us: Blockyard
+  tagline:
+    en_us: Run Minecraft servers
+  description:
+    en_us: Run Paper, Fabric, NeoForge, Forge, Purpur and Vanilla servers with Modrinth mods, a console, files, worlds and backups.
+  index: /
+  port_map: "8099"
+  scheme: http
